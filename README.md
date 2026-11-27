@@ -286,7 +286,10 @@ py tools/bench_compare.py "某个视频.mp4" 5,1   # 分成两路对比新旧策
 ## 下载
 
 自己打包麻烦的话，去 [Releases](https://github.com/zy2755/video-frame-grab/releases/latest)
-下 `抽帧小工具.exe`——单文件，双击即用，不需要装 Python。
+下 `frame-grab-v1.0.0.exe`——单文件，双击即用，不需要装 Python。
+
+下载后可以用 `certutil -hashfile frame-grab-v1.0.0.exe SHA256` 核对，
+发布页上有对应的哈希值。
 
 ## 协议
 
