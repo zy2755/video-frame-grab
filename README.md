@@ -1,5 +1,8 @@
 # 抽帧小工具
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform: Windows](https://img.shields.io/badge/Platform-Windows-lightgrey.svg)](#)
+
 拖进一段视频，精确定位到某一帧，把画面导出来。
 
 原分辨率无损 PNG、可调质量 JPG、按间隔批量取，都支持。
@@ -277,3 +280,14 @@ py tools/bench_compare.py "某个视频.mp4" 5,1   # 分成两路对比新旧策
 
 **导出目录选不了？**
 系统对话框偶尔弹不出来（Tk 的限制），会退化成让你手输路径，粘进去就行。
+
+---
+
+## 下载
+
+自己打包麻烦的话，去 [Releases](https://github.com/zy2755/video-frame-grab/releases/latest)
+下 `抽帧小工具.exe`——单文件，双击即用，不需要装 Python。
+
+## 协议
+
+[MIT](LICENSE)。可以自由使用、修改、分发，商用也行，保留版权声明即可。
