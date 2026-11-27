@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>抽帧小工具</title>
+<link rel="icon" type="image/png" href="/static/favicon.png">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">◧</span>
+    <span>抽帧小工具</span>
+  </div>
+  <div class="badge" id="ffBadge" title="ffmpeg 状态">检测中…</div>
+  <div class="spacer"></div>
+  <button class="icon-btn" id="btnHelp" title="使用说明">?</button>
+  <button class="icon-btn" id="btnSettings" title="设置">⚙</button>
+  <button class="icon-btn danger" id="btnQuit" title="退出程序">⏻</button>
+</header>
+
+<!-- ffmpeg 缺失时的大横幅 -->
+<div class="banner hidden" id="ffBanner">
+  <div class="banner-icon">!</div>
+  <div class="banner-body">
+    <strong>未找到 ffmpeg</strong>
+    <p>ffmpeg 是本工具的解码引擎，需要先安装。它是免费开源的，装一次就行。</p>
+    <div class="banner-actions">
+      <button class="primary" id="btnAutoInstall">自动安装（winget）</button>
+      <button id="btnPickFfmpeg">手动选择 ffmpeg.exe</button>
+      <a class="link" href="https://www.gyan.dev/ffmpeg/builds/" target="_blank" rel="noopener">去官网下载</a>
+      <button class="ghost" id="btnRecheck">已装好，重新检测</button>
+    </div>
+    <div class="cmd-hint">手动安装可在终端运行：<code id="wingetCmd">winget install Gyan.FFmpeg</code></div>
+  </div>
+</div>
+
+<main class="main">
+  <!-- 拖放 / 空状态 -->
+  <section class="dropzone" id="dropzone">
+    <div class="dz-inner">
+      <div class="dz-icon">🎬</div>
+      <h1>把视频拖到这里</h1>
+      <p class="dz-sub">支持 mp4 / mov / mkv / avi / webm 等 ffmpeg 能解的格式</p>
+      <div class="dz-actions">
+        <button class="primary big" id="btnChoose">选择视频文件</button>
+        <button class="big" id="btnByPath">输入本地路径（不复制文件）</button>
+      </div>
+      <p class="dz-tip">拖拽会把文件复制一份到临时目录（大文件需要等几秒）；直接粘贴路径则零拷贝秒开。</p>
+      <input type="file" id="fileInput" accept="video/*,.mkv,.avi,.mov,.flv,.ts,.m4v,.wmv" hidden>
+    </div>
+
+    <!-- 上传进度 -->
+    <div class="upload hidden" id="upload">
+      <div class="up-row">
+        <span class="up-name" id="upName">video.mp4</span>
+        <span class="up-pct" id="upPct">0%</span>
+      </div>
+      <div class="up-bar"><div class="up-fill" id="upFill"></div></div>
+      <div class="up-row muted">
+        <span id="upStat">准备中…</span>
+        <button class="link-btn" id="btnCancelUpload">取消</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 播放/预览区 -->
+  <section class="stage hidden" id="stage">
+    <div class="viewport" id="viewport">
+      <video id="video" playsinline preload="metadata" hidden></video>
+      <img id="frameImg" alt="当前帧" hidden>
+      <div class="vp-loading hidden" id="vpLoading"><span class="spinner"></span>抽帧中</div>
+      <div class="vp-badge" id="modeBadge"></div>
+    </div>
+    <div class="stage-info" id="stageInfo"></div>
+  </section>
+</main>
+
+<!-- 时间轴 + 播放控制 -->
+<footer class="controls hidden" id="controls">
+  <div class="timeline" id="timeline">
+    <div class="tl-track"></div>
+    <div class="tl-buffer" id="tlBuffer"></div>
+    <div class="tl-progress" id="tlProgress"></div>
+    <div class="tl-head" id="tlHead"><i></i></div>
+    <div class="tl-hover hidden no-thumb" id="tlHover">
+      <img class="tl-hover-img" id="tlHoverImg" alt="">
+      <div class="tl-hover-time" id="tlHoverTime"></div>
+    </div>
+  </div>
+
+  <div class="transport">
+    <div class="tc-block">
+      <div class="tc-main" id="tcMain">00:00:00.000</div>
+      <div class="tc-sub" id="tcFrame">帧 0 / 0</div>
+    </div>
+
+    <div class="transport-btns">
+      <button id="btnFirst" title="第一帧 (Home)">⏮</button>
+      <button id="btnPrev10" title="后退 10 帧 (Shift+←)">−10</button>
+      <button id="btnPrev" class="step" title="上一帧 (←)">−1 帧</button>
+      <button id="btnPlay" title="播放/暂停 (空格)">▶</button>
+      <button id="btnNext" class="step" title="下一帧 (→)">＋1 帧</button>
+      <button id="btnNext10" title="前进 10 帧 (Shift+→)">＋10</button>
+      <button id="btnLast" title="最后一帧 (End)">⏭</button>
+    </div>
+
+    <div class="jump-block">
+      <label>跳到帧</label>
+      <input id="jumpInput" type="number" min="0" step="1" placeholder="0">
+      <button id="btnJump">Go</button>
+    </div>
+  </div>
+
+  <!-- 导出条 -->
+  <div class="exportbar">
+    <div class="exp-group">
+      <label>格式</label>
+      <select id="fmtSelect">
+        <option value="png">PNG（无损原分辨率）</option>
+        <option value="jpg">JPG（体积小）</option>
+      </select>
+    </div>
+
+    <div class="exp-group hidden" id="qualityGroup">
+      <label>质量</label>
+      <select id="qualitySelect">
+        <option value="2">最高</option>
+        <option value="4" selected>高</option>
+        <option value="8">中</option>
+        <option value="15">低</option>
+      </select>
+    </div>
+
+    <div class="exp-group">
+      <label>范围</label>
+      <select id="modeSelect">
+        <option value="single">当前这一帧</option>
+        <option value="interval">按间隔连续取</option>
+        <option value="list">指定帧号</option>
+      </select>
+    </div>
+
+    <div class="exp-group hidden" id="intervalGroup">
+      <label>间隔</label>
+      <input id="intervalInput" type="number" min="0.05" step="0.5" value="5" style="width:70px">
+      <span class="unit">秒</span>
+      <label class="inline">从</label>
+      <input id="fromInput" type="number" min="0" step="1" value="0" style="width:66px">
+      <label class="inline">到</label>
+      <input id="toInput" type="number" min="0" step="1" value="0" style="width:66px">
+    </div>
+
+    <div class="exp-group hidden" id="listGroup">
+      <label>帧号</label>
+      <input id="listInput" placeholder="如 0,120,300,600" style="width:170px">
+    </div>
+
+    <div class="exp-group dir-group">
+      <label>存到</label>
+      <span class="dir-path" id="dirText" title="">…</span>
+      <button id="btnPickDir" class="small">更改</button>
+      <button id="btnReveal" class="small" title="在资源管理器中打开">打开</button>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="exp-progress hidden" id="expProgress">
+      <div class="ep-text" id="epText">导出中…</div>
+      <div class="ep-bar"><div class="ep-fill" id="epFill"></div></div>
+    </div>
+    <button class="primary export-btn" id="btnExport" title="导出 (Enter)">导出</button>
+  </div>
+</footer>
+
+<!-- 路径输入对话框 -->
+<div class="modal-mask hidden" id="pathModal">
+  <div class="modal">
+    <h2>输入视频的本地路径</h2>
+    <p class="muted">在资源管理器里 Shift + 右键视频 →「复制为路径」，然后粘贴到这里。这样不会复制文件，几 GB 也秒开。</p>
+    <input id="pathInput" placeholder="D:\视频\旅行.mp4">
+    <div class="modal-actions">
+      <button class="ghost" id="btnPathCancel">取消</button>
+      <button class="primary" id="btnPathOk">打开</button>
+    </div>
+  </div>
+</div>
+
+<!-- 设置 -->
+<div class="modal-mask hidden" id="settingsModal">
+  <div class="modal wide">
+    <h2>设置</h2>
+    <div class="setting-row">
+      <div>
+        <div class="s-title">ffmpeg 路径</div>
+        <div class="s-desc" id="ffPathDesc">自动探测</div>
+      </div>
+      <button id="btnPickFfmpeg2" class="small">选择…</button>
+    </div>
+    <div class="setting-row">
+      <div>
+        <div class="s-title">帧号从几开始</div>
+        <div class="s-desc">专业软件常见从 0 开始（和 ffmpeg 一致）；从 1 开始更符合「第几张」的直觉。</div>
+      </div>
+      <select id="frameBaseSelect">
+        <option value="0">从 0 开始</option>
+        <option value="1">从 1 开始</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <div>
+        <div class="s-title">导出后自动打开文件夹</div>
+        <div class="s-desc">导完立刻在资源管理器里定位到结果。</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="openAfterChk" checked><span></span></label>
+    </div>
+    <div class="setting-row">
+      <div>
+        <div class="s-title">启动时清理临时文件</div>
+        <div class="s-desc">删掉 24 小时前残留的上传缓存，避免占用磁盘。</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="cleanupChk" checked><span></span></label>
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" id="btnSettingsClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 帮助 -->
+<div class="modal-mask hidden" id="helpModal">
+  <div class="modal wide">
+    <h2>怎么用</h2>
+    <ol class="help-list">
+      <li><b>载入视频</b>：拖进来，或点「输入本地路径」粘贴路径（大文件推荐这个，不复制）。</li>
+      <li><b>定位画面</b>：拖时间轴到大概位置，再用 <kbd>←</kbd> <kbd>→</kbd> 逐帧微调，<kbd>Shift</kbd>+方向键一次走 10 帧。</li>
+      <li><b>导出</b>：PNG 是无损原分辨率，JPG 体积小。也可以按间隔批量取。<kbd>Enter</kbd> 直接导出当前帧。</li>
+    </ol>
+    <p class="muted">小提示：帧号从 0 开始，和 ffmpeg 一致。界面上同时显示时间码，方便和播放器对照。</p>
+    <div class="modal-actions">
+      <button class="ghost" id="btnHelpClose">知道了</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

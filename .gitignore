@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# PyInstaller 构建产物
+build/
+dist/
+*.spec
+
+# PyInstaller 单文件版解包残留（运行时会出现在临时目录，别误提交）
+_MEI*/
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 运行产物
+*.log
