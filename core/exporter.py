@@ -519,6 +519,20 @@ class ExportManager:
             for t in self.jobs.values():
                 t.cancel()
 
+    def running_for(self, sid: str) -> int:
+        """
+        这个会话还有几个导出任务在跑。
+
+        换视频 / 删会话之前要问一句：会话一删，它的临时文件（拖拽模式下
+        就是那个 source.mp4）会立刻被清掉，跑到一半的任务当场断在中间，
+        用户看到的是「导出了一半的图 + 一堆失败」。所以宁可不删。
+        """
+        with self._lock:
+            return sum(
+                1 for t in self.jobs.values()
+                if t.sid == sid and t.state in ("pending", "running")
+            )
+
     def _prune(self) -> None:
         if len(self.jobs) <= self.max_jobs:
             return

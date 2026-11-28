@@ -286,6 +286,15 @@ def api_session_path():
 
 @app.delete("/api/session/<sid>")
 def api_session_delete(sid: str):
+    """
+    丢会话（换视频时前端会主动调一次）。
+
+    正在导出时拒绝：临时文件被清掉的话，跑到一半的任务会当场断掉。
+    前端本来就会拦一道，这里是兜底 —— 比如用户开了两个标签页。
+    """
+    busy = exporter.manager.running_for(sid)
+    if busy:
+        return jerr(f"这个视频还有 {busy} 个导出任务在跑，等它结束再切换", 409)
     _drop_session(sid)
     return jok()
 
@@ -681,7 +690,7 @@ def api_ping():
     「没有实例在跑」，于是又启一个服务。这个 bug 很难从现象上看出来
     （表现得就像单实例检测没写对），所以两种方法都留着。
     """
-    return jok(alive=True, uptime=round(time.time() - START_TIME, 1))
+    return jok(alive=True, app=config.APP_ID, uptime=round(time.time() - START_TIME, 1))
 
 
 @app.post("/api/bye")
@@ -825,9 +834,26 @@ def _ping(port: int, timeout: float = 0.5) -> bool:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(f"http://127.0.0.1:{port}/api/ping", timeout=timeout) as r:
-            return r.status == 200
+            if r.status != 200:
+                return False
+            body = r.read(4096)
     except Exception:
         return False
+
+    # 只看状态码不够。本机可能跑着别的本地工具，它们也提供 /api/ping
+    # 且返回 200 —— 实测机器上的「项目管家」就是这样，结果本程序被误判成
+    # 「已经有实例在跑」，新进程直接退出，浏览器却被指到别人家的服务上，
+    # 表现为「双击没反应 / 打开的是另一个界面」。
+    # 所以必须核对返回内容：我们的 ping 一定带 alive=true。
+    try:
+        data = json.loads(body.decode("utf-8", "replace"))
+    except Exception:
+        return False
+    if not isinstance(data, dict) or data.get("alive") is not True:
+        return False
+    # 对方若声明了 app 名，必须对得上（老版本实例没有这个字段，放行）
+    name = data.get("app")
+    return name in (None, config.APP_ID)
 
 
 def _instance_file() -> Path:

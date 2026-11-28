@@ -136,19 +136,52 @@ function bindDropzone() {
     depth = Math.max(0, depth - 1);
     if (depth === 0) dz.classList.remove('dragover');
   });
-  dz.addEventListener('drop', (e) => {
+
+  // 文件的「接收」放在 window 上，而不是拖放区自己身上 ——
+  // 因为工作界面里拖放区是隐藏的，此时把新视频拖到页面上也应该能换视频。
+  // 不接住的话浏览器会当成「用这个文件打开新页面」，整个界面被顶掉。
+  const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+
+  window.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e)) return;
+    // 只有已经打开视频时才需要这个提示层（空状态下本来就在选文件界面）
+    if (S.sid) $('dropHint').classList.remove('hidden');
+  });
+  window.addEventListener('dragover', (e) => {
     e.preventDefault();
-    depth = 0;
+    if (hasFiles(e)) e.dataTransfer.dropEffect = 'copy';
+  });
+  window.addEventListener('dragleave', (e) => {
+    // relatedTarget 为 null 才是真的离开了窗口；鼠标在内部元素之间移动时
+    // 也会触发 dragleave，但 relatedTarget 不为 null
+    if (e.relatedTarget) return;
+    $('dropHint').classList.add('hidden');
+  });
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    $('dropHint').classList.add('hidden');
     dz.classList.remove('dragover');
+    depth = 0;
     const files = [...(e.dataTransfer?.files || [])];
     if (!files.length) return;
     if (files.length > 1) toast('一次只处理一个视频，已取第一个', 'warn');
-    uploadFile(files[0]);
+    acceptVideoFile(files[0]);
   });
+}
 
-  // 整页都拦掉默认行为，避免拖偏了浏览器直接打开视频
-  window.addEventListener('dragover', (e) => e.preventDefault());
-  window.addEventListener('drop', (e) => e.preventDefault());
+/**
+ * 收到一个视频文件（拖进来或选文件）时的统一入口。
+ *
+ * 上传进度条画在拖放区里面，工作界面看不到它 —— 所以换视频时先切回
+ * 选择界面，让进度条露出来。切回去也能让用户随时点「回到当前视频」反悔。
+ */
+function acceptVideoFile(file) {
+  if (S.exporting) {
+    toast('正在导出，等这次导出完成再换视频', 'warn', 5200);
+    return;
+  }
+  if (S.sid) showDropzone();
+  uploadFile(file);
 }
 
 /* ---------- 上传（XHR，为了拿到进度） ---------- */
@@ -245,6 +278,10 @@ async function openByPath(path, { silent = false } = {}) {
     $('ffBanner').classList.remove('hidden');
     return;
   }
+  if (S.exporting) {
+    toast('正在导出，等这次导出完成再换视频', 'warn', 5200);
+    return;
+  }
   const loading = toast('正在打开…', 'info', 60000);
   try {
     const { session } = await api('/api/session/path', {
@@ -257,6 +294,39 @@ async function openByPath(path, { silent = false } = {}) {
     loading?.remove();
     if (!silent) toast(e.message, 'err', 6000);
   }
+}
+
+/* ---------- 视图切换：工作界面 ↔ 选择界面 ---------- */
+
+/**
+ * 回到选择界面（换视频用）。
+ *
+ * 刻意不销毁当前会话：用户可能只是打开看一眼，然后点「回到当前视频」。
+ * 真正切换发生在选中新文件之后（enterSession 里会删掉旧会话）。
+ */
+function showDropzone() {
+  if (!S.sid) return;
+  // 先把播放停住：视频藏在 hidden 的 stage 里，不停的话会后台继续播，
+  // 时间轴、帧号都在悄悄跑，回来时位置已经变了
+  S.player?.pause();
+  $('dropHint').classList.add('hidden');
+  $('stage').classList.add('hidden');
+  $('controls').classList.add('hidden');
+  $('dropzone').classList.remove('hidden');
+  $('btnSwitch').classList.add('hidden');
+  $('btnBack').classList.remove('hidden');
+  $('dzTitle').textContent = '换一个视频';
+  $('dzCurrent').innerHTML = `当前：<b>${escapeHtml(S.info?.name || '')}</b>`;
+  $('dzCurrent').classList.remove('hidden');
+}
+
+/** 从选择界面回到正在用的视频 */
+function showStage() {
+  if (!S.sid) return;
+  $('dropzone').classList.add('hidden');
+  $('stage').classList.remove('hidden');
+  $('controls').classList.remove('hidden');
+  $('btnSwitch').classList.remove('hidden');
 }
 
 /* ---------- 进入工作界面 ---------- */
@@ -278,9 +348,24 @@ async function enterSession(info) {
   S.isVfr = !!info.var_frame_rate;
   S.frame = 0;
 
+  // 会话 id 挂到 body 上：排查问题时在控制台一眼能看到现在是哪个会话，
+  // 前端自检也靠它判断「换视频后旧会话是不是真的被清掉了」
+  document.body.dataset.sid = info.sid;
+
+  // 立刻把时间码/帧号刷成新视频的 0，别让上一个视频的旧帧号在新会话里
+  // 多显示几百毫秒（attach 要抽首帧，那一下是要等的）
+  renderFrameInfo();
+
   $('dropzone').classList.add('hidden');
   $('stage').classList.remove('hidden');
   $('controls').classList.remove('hidden');
+  // 选择界面的临时状态（「换一个视频」标题、当前文件名、返回按钮）复原，
+  // 否则下次从顶栏点「换视频」进来时会残留上一次的文案
+  $('btnSwitch').classList.remove('hidden');
+  $('btnBack').classList.add('hidden');
+  $('dzTitle').textContent = '把视频拖到这里';
+  $('dzCurrent').classList.add('hidden');
+  $('dropHint').classList.add('hidden');
 
   // 画面用 object-fit: contain 自适应，容器本身填满即可 ——
   // 不要再给容器设 aspect-ratio，那会和 flex:1 打架导致比例失真
@@ -581,9 +666,20 @@ function bindStaticUI() {
   $('btnChoose').onclick = () => $('fileInput').click();
   $('fileInput').onchange = (e) => {
     const f = e.target.files?.[0];
-    if (f) uploadFile(f);
+    if (f) acceptVideoFile(f);
     e.target.value = '';   // 允许重复选同一个文件
   };
+
+  // 顶栏「换视频」：切回选择界面。故意不销毁当前会话 ——
+  // 点进来只是看看、又不想换了的话，还能一键退回去
+  $('btnSwitch').onclick = () => {
+    if (S.exporting) {
+      toast('正在导出，等这次导出完成再换视频', 'warn', 5200);
+      return;
+    }
+    showDropzone();
+  };
+  $('btnBack').onclick = () => showStage();
 
   $('btnCancelUpload').onclick = () => S.xhr?.abort();
 
@@ -760,6 +856,10 @@ function bindShortcuts() {
     const tag = (e.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
     if (!S.sid) return;
+    // 停「换视频」那个界面时不要响应播放/导出快捷键：画面是藏起来的，
+    // 空格会无声地把视频播起来，回来时位置早就不是刚才那帧了。
+    // Escape 除外 —— 它是关弹窗用的，跟视频状态无关。
+    if (!$('dropzone').classList.contains('hidden') && e.key !== 'Escape') return;
 
     const step = e.shiftKey ? 10 : 1;
     let handled = true;

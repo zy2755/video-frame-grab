@@ -92,9 +92,12 @@ def main() -> int:
     check("按时间换算到同一帧", r2.headers.get("X-Frame-Index") == "371",
           f"得到 {r2.headers.get('X-Frame-Index')}（t={t_mid:.6f}）")
 
-    # 帧边界鲁棒性：正好压在第 371 帧的起点上
+    # 帧边界鲁棒性：正好压在第 371 帧的起点上。
+    # 小数位要给足：只用 6 位的话，像 17288000/720333 这种分数帧率
+    # 会把 371/fps 截短一点点，乘回帧率后差 1e-4 帧，正好掉到上一帧 ——
+    # 那测的就不是「边界容差」，而是「测试自己截断数字」了。
     t_edge = 371 / fps
-    r2b = c.get(f"/api/frame/{sid}?t={t_edge:.6f}")
+    r2b = c.get(f"/api/frame/{sid}?t={t_edge:.12f}")
     check("帧边界不跳到上一帧", r2b.headers.get("X-Frame-Index") in ("371", "372"),
           f"得到 {r2b.headers.get('X-Frame-Index')}（t={t_edge:.6f}）")
 
@@ -279,7 +282,9 @@ def main() -> int:
     # 速度从 36 张/秒掉到 7.6 张/秒。所以每批必须卡在安全张数以内。
     from core.exporter import MAX_CHUNK_FRAMES
 
-    big = [min(total - 1, int(i * fps)) for i in range(200)]
+    # 200 个点要铺满整段。不能写死 i*fps —— 短视频里后面的点全撞到片尾，
+    # 被去重后只剩 90 来个，看着像「少导了」其实是测试数据的问题
+    big = sorted({min(total - 1, round(i * (total - 1) / 199)) for i in range(200)})
     bs4 = batches_of(big)
     biggest = max(len(b["frames"]) for b in bs4)
     check("每批张数不超过安全上限",
@@ -304,6 +309,30 @@ def main() -> int:
           f"{task.fallback_batches} 批降级：{task.fallback_error[:120]}")
     check("大批量导出张数完整", len(task.files) == len(big),
           f"{len(task.files)} / {len(big)}")
+
+    print("\n[14] 导出进行中不能删会话（换视频的兜底）")
+    # 场景：用户在导出途中点了「换视频」。前端会拦一道，但两个标签页同时用时
+    # 还得靠后端 —— 会话一删，临时文件立刻清空，跑到一半的任务当场断掉。
+    slow = c.post("/api/export", json={
+        "sid": sid, "format": "jpg", "quality": 5,
+        "out_dir": os.path.join(out_dir, "lock"),
+        "mode": "interval", "start": 0, "end": 60, "interval": 0.2,
+    })
+    d = slow.get_json() or {}
+    if check("密集导出任务创建成功", slow.status_code == 200 and d.get("ok"), str(d)[:200]):
+        jid14 = d["job"]["jid"]
+        time.sleep(0.4)      # 让它真的跑起来
+        r = c.delete(f"/api/session/{sid}")
+        check("导出中删会话被拒（409）", r.status_code == 409, str(r.status_code))
+        check("被拒后会话仍然在", c.get(f"/api/info/{sid}").status_code == 200)
+        c.post(f"/api/job/{jid14}/cancel")
+        for _ in range(80):
+            job = (c.get(f"/api/job/{jid14}").get_json() or {}).get("job") or {}
+            if job.get("state") in ("done", "failed", "cancelled"):
+                break
+            time.sleep(0.1)
+        r = c.delete(f"/api/session/{sid}")
+        check("任务结束后能正常删会话", r.status_code == 200, str(r.status_code))
 
     print("\n" + "=" * 60)
     print(f"通过 {PASS} 项，失败 {FAIL} 项")

@@ -16,6 +16,9 @@
   </div>
   <div class="badge" id="ffBadge" title="ffmpeg 状态">检测中…</div>
   <div class="spacer"></div>
+  <button class="switch-btn hidden" id="btnSwitch" title="换一个视频（也可以直接把新视频拖进来）">
+    <span class="sw-icon">⇄</span>换视频
+  </button>
   <button class="icon-btn" id="btnHelp" title="使用说明">?</button>
   <button class="icon-btn" id="btnSettings" title="设置">⚙</button>
   <button class="icon-btn danger" id="btnQuit" title="退出程序">⏻</button>
@@ -42,11 +45,13 @@
   <section class="dropzone" id="dropzone">
     <div class="dz-inner">
       <div class="dz-icon">🎬</div>
-      <h1>把视频拖到这里</h1>
+      <h1 id="dzTitle">把视频拖到这里</h1>
+      <p class="dz-current hidden" id="dzCurrent"></p>
       <p class="dz-sub">支持 mp4 / mov / mkv / avi / webm 等 ffmpeg 能解的格式</p>
       <div class="dz-actions">
         <button class="primary big" id="btnChoose">选择视频文件</button>
         <button class="big" id="btnByPath">输入本地路径（不复制文件）</button>
+        <button class="ghost big hidden" id="btnBack">← 回到当前视频</button>
       </div>
       <p class="dz-tip">拖拽会把文件复制一份到临时目录（大文件需要等几秒）；直接粘贴路径则零拷贝秒开。</p>
       <input type="file" id="fileInput" accept="video/*,.mkv,.avi,.mov,.flv,.ts,.m4v,.wmv" hidden>
@@ -77,6 +82,14 @@
     <div class="stage-info" id="stageInfo"></div>
   </section>
 </main>
+
+<!-- 整个页面拖着文件时的提示层（工作时也能直接拖进新视频） -->
+<div class="drop-hint hidden" id="dropHint">
+  <div class="dh-box">
+    <div class="dh-icon">⇄</div>
+    <div class="dh-text">松手就用这个视频</div>
+  </div>
+</div>
 
 <!-- 时间轴 + 播放控制 -->
 <footer class="controls hidden" id="controls">

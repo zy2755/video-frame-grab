@@ -487,13 +487,101 @@ async function main() {
       console.log('     缩略图截图失败（不影响测试）:', e.message);
     }
 
-    console.log('\n[10] 有没有 JS 报错');
+    console.log('\n[10] 换视频（不用关标签页重开）');
+
+    // 读当前帧号的辅助：帧号区文案是「帧 N / M」
+    const curFrame = async () => Number(
+      (await cdp.eval(`document.getElementById('tcFrame').textContent`)).match(/\d+/)[0]);
+
+    check('载入后顶栏出现「换视频」按钮', await vis('btnSwitch'));
+    const sid1 = await cdp.eval(`document.body.dataset.sid || ''`);
+    const frameBefore = await curFrame();
+
+    await cdp.eval(`document.getElementById('btnSwitch').click()`);
+    await sleep(300);
+    check('点「换视频」切回选择界面',
+      await cdp.eval(`!document.getElementById('dropzone').classList.contains('hidden')
+        && document.getElementById('stage').classList.contains('hidden')`));
+    check('选择界面告知当前在用哪个视频',
+      /当前：/.test(await cdp.eval(`document.getElementById('dzCurrent').textContent`)),
+      await cdp.eval(`document.getElementById('dzCurrent').textContent`));
+    check('出现「回到当前视频」按钮（可以反悔）', await vis('btnBack'));
+
+    // 选择界面里快捷键必须停用：否则空格会在看不见的地方把视频播起来
+    await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown',
+      { key: 'ArrowRight', bubbles: true }))`);
+    await sleep(200);
+    const frameWhilePicking = await curFrame();
+    check('选择界面里方向键不生效', frameWhilePicking === frameBefore,
+      `${frameBefore} -> ${frameWhilePicking}`);
+
+    // 反悔：回到原来的视频，位置不能变
+    await cdp.eval(`document.getElementById('btnBack').click()`);
+    await sleep(300);
+    check('点「回到当前视频」回到工作界面', await vis('stage'));
+    const frameBack = await curFrame();
+    check('回到当前视频后帧号没被重置', frameBack === frameBefore,
+      `${frameBefore} -> ${frameBack}`);
+
+    // 真正换一个：走「输入本地路径」（零拷贝，比重新上传快得多）
+    await cdp.eval(`document.getElementById('btnSwitch').click()`);
+    await sleep(200);
+    await cdp.eval(`document.getElementById('btnByPath').click()`);
+    await sleep(250);
+    await cdp.eval(`(() => {
+      document.getElementById('pathInput').value = ${JSON.stringify(videoPath)};
+      document.getElementById('btnPathOk').click();
+    })()`);
+
+    let switched = false;
+    for (let i = 0; i < 60; i++) {
+      const sid = await cdp.eval(`document.body.dataset.sid || ''`);
+      const onStage = await cdp.eval(
+        `!document.getElementById('stage').classList.contains('hidden')`);
+      if (onStage && sid && sid !== sid1) { switched = true; break; }
+      await sleep(300);
+    }
+    check('换视频成功，会话已换新', switched, `旧 ${sid1.slice(0, 6)}`);
+    // 新会话要抽完首帧才算真正就位（attach 里有一次取图），别用死等
+    let frameAfterSwitch = -1;
+    for (let i = 0; i < 40; i++) {
+      frameAfterSwitch = await curFrame();
+      if (frameAfterSwitch === 0) break;
+      await sleep(200);
+    }
+    check('换视频后帧号归零', frameAfterSwitch === 0, String(frameAfterSwitch));
+    check('换视频后回到工作界面', await vis('stage'));
+    check('换视频后「换视频」按钮还在', await vis('btnSwitch'));
+
+    // 旧会话是前端主动删的（异步），给它一点时间落地
+    let staleStatus = 0;
+    for (let i = 0; i < 10; i++) {
+      staleStatus = await cdp.eval(`fetch('/api/info/${sid1}').then(r => r.status)`);
+      if (staleStatus === 404) break;
+      await sleep(200);
+    }
+    check('旧会话已被清理（不是泄漏在后台）', staleStatus === 404, String(staleStatus));
+
+    console.log('\n[11] 有没有 JS 报错');
     check('没有未捕获异常', cdp.errors.length === 0, cdp.errors.slice(0, 3).join(' | '));
     check('没有 console.error', cdp.consoleErrors.length === 0,
       cdp.consoleErrors.slice(0, 3).join(' | '));
     if (cdp.errors.length) console.log('     异常:', cdp.errors.slice(0, 3));
 
-    // 顺手存一张截图，方便看效果 / 写文档
+    // 顺手存一张截图，方便看效果 / 写文档。
+    // 先跳到 60% 处 —— 片头经常是黑帧或版权页，拿那个当门面不好看
+    try {
+      await cdp.eval(`(() => {
+        const btn = document.getElementById('btnJump');
+        const total = Number(document.getElementById('tcFrame').textContent
+          .match(/\\/ (\\d+)/)[1]);
+        document.getElementById('jumpInput').value = String(Math.round(total * 0.6));
+        btn.click();
+        return total;
+      })()`);
+      await sleep(1200);
+    } catch { /* 跳不过去就直接截当前画面 */ }
+
     try {
       const { writeFile } = await import('node:fs/promises');
       const { join: j } = await import('node:path');

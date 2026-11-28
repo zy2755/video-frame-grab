@@ -155,6 +155,55 @@ kbd {
   font-size: 14px;
 }
 
+/* 顶栏「换视频」——只在已经打开视频后出现 */
+.switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px;
+  font-size: 13px;
+  border-radius: 20px;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+}
+.switch-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.switch-btn .sw-icon { color: var(--accent); font-size: 13px; }
+
+/* 选择界面里，「当前正在用哪个视频」的小字 */
+.dz-current {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.dz-current b { color: var(--text-dim); font-weight: 500; }
+
+/* 整页拖拽提示层：工作界面里也能直接拖新视频进来换掉 */
+.drop-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 10, 14, .74);
+  backdrop-filter: blur(3px);
+  pointer-events: none;   /* 不能挡住 drop 事件 */
+}
+.dh-box {
+  text-align: center;
+  padding: 34px 46px;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-lg);
+  background: rgba(22, 26, 34, .9);
+  box-shadow: var(--shadow);
+}
+.dh-icon { font-size: 34px; color: var(--accent); margin-bottom: 8px; }
+.dh-text { font-size: 15px; color: var(--text); letter-spacing: .3px; }
+
 /* ---------- ffmpeg 横幅 ---------- */
 
 .banner {
