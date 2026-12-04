@@ -290,14 +290,18 @@ py tools/bench_compare.py "某个视频.mp4" 5,1   # 分成两路对比新旧策
 **导出目录选不了？**
 系统对话框偶尔弹不出来（Tk 的限制），会退化成让你手输路径，粘进去就行。
 
+**竖屏视频（手机录屏）画面上只占中间一条？**
+那是正常的：画面按原始比例完整显示，不裁不拉伸，所以左右会留出棋盘格背景。
+强行铺满会把画面压扁，抽帧工具不能这么干。
+
 ---
 
 ## 下载
 
 自己打包麻烦的话，去 [Releases](https://github.com/zy2755/video-frame-grab/releases/latest)
-下 `frame-grab-v1.1.0.exe`——单文件，双击即用，不需要装 Python。
+下 `frame-grab-v1.1.1.exe`——单文件，双击即用，不需要装 Python。
 
-下载后可以用 `certutil -hashfile frame-grab-v1.1.0.exe SHA256` 核对，
+下载后可以用 `certutil -hashfile frame-grab-v1.1.1.exe SHA256` 核对，
 发布页上有对应的哈希值。
 
 ## 协议

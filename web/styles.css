@@ -337,10 +337,27 @@ kbd {
 }
 .viewport video,
 .viewport img {
-  max-width: 100%;
-  max-height: 100%;
+  /* 用「绝对定位铺满 + object-fit: contain」而不是 max-width/max-height: 100%。
+     原因是百分比尺寸在 grid 里靠不住：.viewport 是 grid 且轨道是 auto，
+     而 auto 轨道的高度又是由内容（视频本身）撑出来的 —— 于是视频尺寸和轨道尺寸
+     互为因果，浏览器只能先把 max-height 当成 none，视频就按原始尺寸（比如竖屏
+     1200×2670）原样摆进去，被容器 overflow: hidden 一裁，看着就像「强行铺满」。
+     绝对定位的百分比是相对 .viewport 的 padding box（尺寸已确定），没有这个循环依赖，
+     再加上 contain，任何比例的片源都会完整居中显示。 */
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   display: block;
+}
+
+/* 上面给了 display: block，会盖掉 [hidden] 自带的 display: none，
+   所以「帧图盖住视频」时视频会照样渲染（在 HEVC 这类只有帧图的地方会露馅）。
+   这里补一条把 hidden 的语义找回来。 */
+.viewport video[hidden],
+.viewport img[hidden] {
+  display: none;
 }
 .vp-loading {
   position: absolute;

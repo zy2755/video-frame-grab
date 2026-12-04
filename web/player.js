@@ -223,9 +223,22 @@ export class Player {
   }
 
   _previewWidth() {
-    // 按显示区域的两倍取，兼顾清晰度和传输量；上限 1920（原片更小的话后端会自己裁）
-    const w = Math.round((this.viewport?.clientWidth || 960) * Math.min(devicePixelRatio || 1, 2));
-    return Math.max(320, Math.min(w, 1920, this.info.display_width || 1920));
+    // 要的是「画面在屏幕上实际占多宽」，不是「容器有多宽」。
+    // 两者在横屏片源上差不多，但竖屏（比如手机录屏 1200×2670）差得很远：
+    // 容器 1442×659 里 contain 之后画面只有 296px 宽，还按容器宽度去要 1200 的图，
+    // 传输量白多 4 倍，拖动和逐帧步进都会明显发钝。
+    const vp = this.viewport;
+    const cw = vp?.clientWidth || 960;
+    const ch = vp?.clientHeight || 540;
+    const dw = this.info.display_width || 1920;
+    const dh = this.info.display_height || 1080;
+    // contain 的缩放比：取「宽度够不够 / 高度够不够」里更紧的那个
+    const scale = Math.min(cw / dw, ch / dh);
+    const shownW = dw * scale;
+
+    // 按显示宽度的两倍取（高分屏看得清），上限 1920，再大原片自己会裁
+    const w = Math.round(shownW * Math.min(devicePixelRatio || 1, 2));
+    return Math.max(320, Math.min(w, 1920, dw));
   }
 
   _hideImg() {
