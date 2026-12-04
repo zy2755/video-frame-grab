@@ -289,9 +289,34 @@ def main() -> int:
     biggest = max(len(b["frames"]) for b in bs4)
     check("每批张数不超过安全上限",
           biggest <= MAX_CHUNK_FRAMES, f"最大批 {biggest} 张，上限 {MAX_CHUNK_FRAMES}")
-    check("大计划仍全部走分块",
-          all(b["kind"] == "chunk" for b in bs4),
-          str({b["kind"] for b in bs4}))
+
+    # 「铺满整段的 200 个点」该走哪条路，取决于点间隔和关键帧间隔的关系，
+    # 所以期望值不能写死：90 秒的片子点间隔才 0.45 秒，合并解码划算；
+    # 70 分钟的片子点间隔有 21 秒、比 GOP 还大，这时 seek 才是对的
+    # （分块只会白解中间用不上的帧）。以前写死「全部走分块」，换长视频就误报。
+    kf_sec = sess.index.keyframe_gap()
+    pt_gap = (total - 1) / 199 / fps
+    kinds4 = {b["kind"] for b in bs4}
+    if pt_gap <= kf_sec:
+        check("大计划仍全部走分块", kinds4 == {"chunk"}, str(kinds4))
+    else:
+        check("点间隔大过 GOP 时退回逐帧 seek（合理，不是退化）",
+              kinds4 == {"seek"},
+              f"{kinds4}，点间隔 {pt_gap:.1f}s > GOP {kf_sec:.1f}s")
+
+    # 不管片子多长，「密到能合并」的大计划都必须走分块 —— 这是提速主路径，
+    # 顺带验证 32 张上限真的把大批切开了。每 1 秒一张、最多 200 张。
+    dn = min(200, max(3, int(total / max(1.0, fps))))
+    dense_big = sorted({min(total - 1, int(i * fps)) for i in range(dn)})
+    bs5 = batches_of(dense_big)
+    kinds5 = {b["kind"] for b in bs5}
+    check("密集大计划全走分块", kinds5 == {"chunk"}, str(kinds5))
+    biggest5 = max(len(b["frames"]) for b in bs5)
+    check("密集大计划每批不超过上限",
+          biggest5 <= MAX_CHUNK_FRAMES, f"最大批 {biggest5} 张")
+    flat5 = [n for b in bs5 for n in b["frames"]]
+    check("密集大计划帧不重不漏", sorted(flat5) == sorted(dense_big),
+          f"{len(flat5)} vs {len(dense_big)}")
     flat4 = [n for b in bs4 for n in b["frames"]]
     check("切小批后帧仍不重不漏", sorted(flat4) == sorted(big),
           f"{len(flat4)} vs {len(big)}")

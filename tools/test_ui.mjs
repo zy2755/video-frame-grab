@@ -248,14 +248,19 @@ async function main() {
     check('首帧再退不会越界成负数', Number(atZero) === 0, String(atZero));
 
     console.log('\n[4] 跳转');
+    // 第 1000 帧得片子够长才存在。手机竖屏录屏常常只有两百多帧，
+    // 这时正确行为是钳到末帧，所以期望值按实际总帧数取，别写死 1000
+    const totalFrames = Number(await cdp.eval(
+      `(document.getElementById('tcFrame').textContent.match(/\\/\\s*(\\d+)/)||[])[1]`) || 0);
+    const wantJump = Math.min(1000, Math.max(1, totalFrames - 1));
     await cdp.eval(`(() => {
       const i = document.getElementById('jumpInput');
-      i.value = '1000';
+      i.value = '${wantJump}';
       document.getElementById('btnJump').click();
     })()`);
     await sleep(900);
     const jumped = await cdp.eval(`(document.getElementById('tcFrame').textContent.match(/帧 (\\d+)/)||[])[1]`);
-    check('输入 1000 跳转到第 1000 帧', Number(jumped) === 1000, String(jumped));
+    check(`输入 ${wantJump} 跳转到第 ${wantJump} 帧`, Number(jumped) === wantJump, String(jumped));
 
     console.log('\n[5] 拖时间轴');
     await cdp.eval(`(() => {
@@ -362,6 +367,19 @@ async function main() {
       })()`);
       const clickPlay = () => cdp.eval(`document.getElementById('btnPlay').click()`);
 
+      // 播放头得离开片尾：上一节拖过时间轴，而在两秒多的手机录屏里
+      // 拖一下就贴在最后一帧 —— 这时点 ▶ 会「播一下立刻结束」，
+      // 表现为按钮没反应、图标不变，全是测试数据造成的误报。
+      // 先定位到片长 10% 的位置（离开头、也离结尾很远）。
+      await cdp.eval(`(() => {
+        const tot = document.getElementById('tcFrame').textContent;
+        const total = Number((tot.match(/\\/\\s*(\\d+)/)||[])[1] || 0);
+        const i = document.getElementById('jumpInput');
+        i.value = String(Math.max(0, Math.floor(total * 0.1)));
+        document.getElementById('btnJump').click();
+      })()`);
+      await sleep(800);
+
       await clickPlay();
       await sleep(1000);
       const s1 = await vstate();
@@ -442,7 +460,14 @@ async function main() {
     check('缩略图已生成（不再是无图状态）', !hv.noThumb, JSON.stringify(hv).slice(0, 160));
     check('缩略图是本地 blob，没走网络', hv.src.startsWith('blob:'), hv.src.slice(0, 40));
     check('缩略图真的解码出来了', hv.natW > 0 && hv.natH > 0, `${hv.natW}x${hv.natH}`);
-    check('缩略图有实际显示尺寸', hv.imgW >= 60 && hv.imgH >= 40, `${hv.imgW}x${hv.imgH}`);
+    check('缩略图有实际显示尺寸', hv.imgW >= 40 && hv.imgH >= 40, `${hv.imgW}x${hv.imgH}`);
+    // 缩略图气泡是按片源宽高比算的，竖屏片源出来就是「窄高」的（比如 59×132）。
+    // 所以只要求有尺寸且比例对，不能假设它一定是横的
+    const srcRatio = hv.natW / (hv.natH || 1);
+    const showRatio = hv.imgW / (hv.imgH || 1);
+    check('缩略图保持了片源宽高比',
+      srcRatio > 0 && Math.abs(showRatio - srcRatio) / srcRatio < 0.08,
+      `显示 ${showRatio.toFixed(3)} vs 源 ${srcRatio.toFixed(3)}`);
     console.log(`     缩略图显示 ${hv.imgW}x${hv.imgH}px（源图 ${hv.natW}x${hv.natH}）`);
     check('气泡上有时间码', /^\d\d:\d\d:\d\d\.\d\d\d$/.test(hv.time), hv.time);
 
