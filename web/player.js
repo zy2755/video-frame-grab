@@ -30,7 +30,6 @@ export class Player {
     this._ctrl = null;
     this._imgUrl = null;
     this._pending = 0;
-    this._inflight = 0;
 
     this._bindVideoEvents();
   }
@@ -246,9 +245,12 @@ export class Player {
   }
 
   _setLoading(on) {
-    this._inflight = Math.max(0, this._inflight + (on ? 1 : -1));
+    // 同一时刻只会有「当前这一个」请求在等图 —— 新的发起时旧的立刻被 abort。
+    // 所以这里就是个开关，不要用引用计数：被 abort 的旧请求在 finally 里因为
+    // seq 对不上会跳过 _setLoading(false)，但它开头的 +1 已经记进去了，
+    // 快速连点 +1 / +10 几次，计数就再也回不到 0，「抽帧中」永久挂在画面上。
     if (!this.loadingEl) return;
-    this.loadingEl.classList.toggle('hidden', this._inflight === 0);
+    this.loadingEl.classList.toggle('hidden', !on);
   }
 
   /* ---------- 播放（只在 video 模式有意义） ---------- */

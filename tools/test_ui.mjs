@@ -247,6 +247,29 @@ async function main() {
     const atZero = await cdp.eval(`(document.getElementById('tcFrame').textContent.match(/帧 (\\d+)/)||[])[1]`);
     check('首帧再退不会越界成负数', Number(atZero) === 0, String(atZero));
 
+    // ★ 回归：连点「+1 / +10」（不等每次抽帧完成）。
+    // 以前 _setLoading 用引用计数，旧请求被 abort 时 finally 里 seq 对不上、
+    // 跳过 _setLoading(false)，可它开头的 +1 已经记进去了 —— 计数回不到 0，
+    // 「抽帧中」就永久挂在画面上。现在改成布尔开关，连点再多次也得消失。
+    console.log('\n[3b] 连点后的「抽帧中」');
+    await cdp.eval(`(() => {
+      const next = document.getElementById('btnNext');
+      const next10 = document.getElementById('btnNext10');
+      for (let i = 0; i < 5; i++) { next.click(); next10.click(); }
+    })()`);
+    await sleep(3000);
+    const loadingHidden = await cdp.eval(`document.getElementById('vpLoading').classList.contains('hidden')`);
+    check('连点 +1/+10 后「抽帧中」会消失', loadingHidden,
+      await cdp.eval(`document.getElementById('vpLoading').className`));
+    // 连点完画面还得是能用的（最后一张图到位、帧号与图一致）
+    const afterBurst = await cdp.eval(`(() => {
+      const m = document.getElementById('tcFrame').textContent.match(/帧 (\\d+)/);
+      return { frame: m ? Number(m[1]) : -1,
+               imgVisible: !document.getElementById('frameImg').hidden };
+    })()`);
+    check('连点后停在最后一帧的画面', afterBurst.frame > 0 && afterBurst.imgVisible,
+      JSON.stringify(afterBurst));
+
     console.log('\n[4] 跳转');
     // 第 1000 帧得片子够长才存在。手机竖屏录屏常常只有两百多帧，
     // 这时正确行为是钳到末帧，所以期望值按实际总帧数取，别写死 1000
