@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c2642"/>
+      <stop offset="1" stop-color="#0b101c"/>
+    </linearGradient>
+    <linearGradient id="fr" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7cc0ff"/>
+      <stop offset="1" stop-color="#2c66f0"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2c66f0"/>
+      <stop offset="1" stop-color="#7cc0ff"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#3b82f6" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#3b82f6" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="clipA"><rect x="232" y="232" width="560" height="400" rx="40"/></clipPath>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#020617" flood-opacity="0.6"/>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
+  <ellipse cx="512" cy="432" rx="430" ry="340" fill="url(#glow)"/>
+  <rect x="3" y="3" width="1018" height="1018" rx="227" fill="none" stroke="#ffffff" stroke-opacity="0.10" stroke-width="6"/>
+
+  <g filter="url(#sh)">
+    <rect x="232" y="232" width="560" height="400" rx="40" fill="url(#fr)"/>
+  </g>
+  <g clip-path="url(#clipA)">
+    <circle cx="676" cy="336" r="40" fill="#ffffff" opacity="0.95"/>
+    <path d="M232 632 L232 566 L404 398 L524 512 L622 426 L792 588 L792 632 Z" fill="#ffffff" opacity="0.95"/>
+  </g>
+
+  <g fill="none" stroke="#ffffff" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M184 316 V210 a26 26 0 0 1 26 -26 H316"/>
+    <path d="M708 184 H814 a26 26 0 0 1 26 26 V316"/>
+    <path d="M840 548 V654 a26 26 0 0 1 -26 26 H708"/>
+    <path d="M316 680 H210 a26 26 0 0 1 -26 -26 V548"/>
+  </g>
+
+  <rect x="184" y="812" width="656" height="20" rx="10" fill="#2a3654"/>
+  <rect x="184" y="812" width="340" height="20" rx="10" fill="url(#bar)"/>
+  <circle cx="524" cy="822" r="40" fill="#ffffff"/>
+  <circle cx="524" cy="822" r="17" fill="#2c66f0"/>
+</svg>
